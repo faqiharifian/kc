@@ -116,6 +116,9 @@ apps:
     # deployment is to lookup deployment and container from the cluster.
     # if multiple deployment matched, only use the first one
     deployment: my-api
+    # Optional. Exact container name to read env variables from. Defaults to the
+    # container whose name contains the deployment name, else the first container.
+    container: my-api-app
     namespace: backend
     # Postgresql config, map of key to ENV variable key in kubernetes deployment
     # host, user, password and dbname is required. 

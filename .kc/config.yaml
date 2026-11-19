@@ -17,6 +17,7 @@ ctxs:
 apps:
   <app-alias>:
     deployment: <deployment-name>
+    container: <container-name> # Optional, exact name. Defaults to a name matching the deployment, else the first container
     namespace: <namespace>
     pg:
       host: <db-host>

@@ -362,7 +362,21 @@ function resolve_config_for_subcommand() {
         echo "Deployment '$deployment_name' not found in namespace '$ns'." >&2
         exit 1
     fi
-    local env_vars=$(echo "$deployment" | yq ".items | map(select(.metadata.name | test(\"$deployment_name\"))) | .[0].spec.template.spec.containers | ((map(select(.name | test (\"$deployment_name\"))) | .[0]) // .[0]) | .env")
+    local container_name=$(echo "$app_config" | yq ".container // \"\"")
+    local containers=$(echo "$deployment" | yq ".items | map(select(.metadata.name | test(\"$deployment_name\"))) | .[0].spec.template.spec.containers")
+
+    # An explicit `container` must match exactly. Otherwise prefer a container
+    # whose name contains the deployment name, falling back to the first one.
+    local env_vars
+    if [[ -n "$container_name" ]]; then
+        if [[ "$(C="$container_name" yq 'map(select(.name == strenv(C))) | length' <<< "$containers")" == "0" ]]; then
+            echo "Container '$container_name' not found in deployment '$deployment_name' (namespace '$ns')." >&2
+            exit 1
+        fi
+        env_vars=$(C="$container_name" yq 'map(select(.name == strenv(C))) | .[0].env' <<< "$containers")
+    else
+        env_vars=$(yq "((map(select(.name | test(\"$deployment_name\"))) | .[0]) // .[0]) | .env" <<< "$containers")
+    fi
 
     resolve_env_refs "$subcommand_config" "$env_vars" "$ns"
 }
