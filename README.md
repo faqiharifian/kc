@@ -205,6 +205,19 @@ redis:
   host: redis-gateway-master   # used as-is
   password: REDIS_PASSWORD # read from the deployment
 ```
+
+Env variables backed by a Secret work too. If the container declares
+```yaml
+- name: DB_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: patroni
+      key: app_pg_db_password
+```
+then `password: DB_PASSWORD` makes kc read `data.app_pg_db_password` from the
+`patroni` Secret in the app's namespace and base64-decode it. The value is only
+held in memory, and the Secret is only fetched when your config references it.
+If the Secret or key is missing, kc stops with an error.
 ### 3. Spawn utility jobs will all the details
 kc will run the following commands for redis
 ```bash

@@ -362,9 +362,9 @@ function resolve_config_for_subcommand() {
         echo "Deployment '$deployment_name' not found in namespace '$ns'." >&2
         exit 1
     fi
-    local env_vars=$(echo "$deployment" | yq ".items | map(select(.metadata.name | test(\"$deployment_name\"))) | .[0].spec.template.spec.containers | map(select(.name | test (\"$deployment_name\"))) | .[0].env | map({.name:.value}) | .[]")
+    local env_vars=$(echo "$deployment" | yq ".items | map(select(.metadata.name | test(\"$deployment_name\"))) | .[0].spec.template.spec.containers | map(select(.name | test (\"$deployment_name\"))) | .[0].env")
 
-    resolve_env_refs "$subcommand_config" "$env_vars"
+    resolve_env_refs "$subcommand_config" "$env_vars" "$ns"
 }
 
 # Each value in an app's db config is either the name of an env variable on the
@@ -372,32 +372,66 @@ function resolve_config_for_subcommand() {
 # for that variable's value; anything else is left exactly as written, so a
 # static host/port/password in config.yaml survives.
 #
+# $2 is the container's raw env list. An entry is either a plain `value:` or a
+# `valueFrom.secretKeyRef` (resolved by resolve_secret_ref, only when referenced).
+#
 # Keys and values go through yq's strenv() rather than being interpolated into
 # a path expression, so values containing '.', '-' or ':' (hostnames, host:port
 # pairs, passwords) are looked up literally instead of being parsed as yq paths.
 function resolve_env_refs() {
     local config="$1"
     local env_vars="$2"
+    local ns="$3"
 
     if [[ -z "$config" || "$config" == "null" ]]; then
         echo "$config"
         return 0
     fi
 
-    local key value
+    local key value entry secret_name secret_key
     while IFS= read -r key; do
         [[ -z "$key" ]] && continue
 
         value=$(K="$key" yq '.[strenv(K)]' <<< "$config")
-        if [[ "$(V="$value" yq 'has(strenv(V))' <<< "$env_vars")" != "true" ]]; then
+        entry=$(V="$value" yq '(. // []) | map(select(.name == strenv(V))) | .[0] // ""' <<< "$env_vars")
+        [[ -z "$entry" ]] && continue
+
+        secret_name=$(yq '.valueFrom.secretKeyRef.name // ""' <<< "$entry")
+        if [[ -n "$secret_name" ]]; then
+            secret_key=$(yq '.valueFrom.secretKeyRef.key // ""' <<< "$entry")
+            value=$(resolve_secret_ref "$ns" "$secret_name" "$secret_key") || exit 1
+        elif [[ "$(yq 'has("value")' <<< "$entry")" == "true" ]]; then
+            value=$(yq '.value // ""' <<< "$entry")
+        else
             continue
         fi
 
-        value=$(V="$value" yq '.[strenv(V)]' <<< "$env_vars")
         config=$(K="$key" V="$value" yq '.[strenv(K)] = strenv(V)' <<< "$config")
     done < <(yq 'keys | .[]' <<< "$config")
 
     echo "$config"
+}
+
+# Reads data.<key> of a Secret in the given namespace and base64-decodes it.
+# The decoded value goes to stdout only; it is never logged or written to disk.
+function resolve_secret_ref() {
+    local ns="$1"
+    local secret_name="$2"
+    local secret_key="$3"
+
+    local secret encoded
+    if ! secret=$(kubectl get secret "$secret_name" -n "$ns" -o yaml 2>/dev/null) || [[ -z "$secret" ]]; then
+        echo "Secret '$secret_name' not found in namespace '$ns'." >&2
+        return 1
+    fi
+
+    encoded=$(K="$secret_key" yq '.data[strenv(K)] // ""' <<< "$secret")
+    if [[ -z "$encoded" ]]; then
+        echo "Key '$secret_key' not found in secret '$secret_name' (namespace '$ns')." >&2
+        return 1
+    fi
+
+    printf '%s' "$encoded" | base64 -d
 }
 
 function normalize_name() {
