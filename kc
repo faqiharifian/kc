@@ -362,7 +362,7 @@ function resolve_config_for_subcommand() {
         echo "Deployment '$deployment_name' not found in namespace '$ns'." >&2
         exit 1
     fi
-    local env_vars=$(echo "$deployment" | yq ".items | map(select(.metadata.name | test(\"$deployment_name\"))) | .[0].spec.template.spec.containers | map(select(.name | test (\"$deployment_name\"))) | .[0].env")
+    local env_vars=$(echo "$deployment" | yq ".items | map(select(.metadata.name | test(\"$deployment_name\"))) | .[0].spec.template.spec.containers | ((map(select(.name | test (\"$deployment_name\"))) | .[0]) // .[0]) | .env")
 
     resolve_env_refs "$subcommand_config" "$env_vars" "$ns"
 }
