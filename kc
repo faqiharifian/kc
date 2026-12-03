@@ -564,6 +564,16 @@ function connect_pg() {
         pfport="15432"
     fi
 
+    # Optional `pg.sslmode` in config.yaml, defaults to disable.
+    local sslmode=$(echo "$config" | yq ".sslmode")
+    if [[ -z "$sslmode" || "$sslmode" == "null" ]]; then
+        sslmode="disable"
+    fi
+    if ! [[ "$sslmode" =~ ^(disable|allow|prefer|require|verify-ca|verify-full)$ ]]; then
+        echo "Invalid pg 'sslmode' for '$app_name': '$sslmode'. Must be one of: disable, allow, prefer, require, verify-ca, verify-full." >&2
+        exit 1
+    fi
+
     local jobname=$(normalize_job_name "util-pg-$app_name-$git_user")
     delete_job_on_exit "$jobname" "$ns"
 
@@ -575,7 +585,7 @@ function connect_pg() {
     echo ""
     echo "Current context: $(kubectl config current-context)"
     echo "Connecting to PostgreSQL database using job: '$jobname' in ns: '$ns'..."
-    create_job "$jobname" "$ns" "pg" "PGPASSWORD=$password PGCONNECT_TIMEOUT=30"
+    create_job "$jobname" "$ns" "pg" "PGPASSWORD=$password PGCONNECT_TIMEOUT=30 PGSSLMODE=$sslmode"
     cmd=$(echo "kubectl exec -it job/$jobname -n $ns -- psql -U $user -h $host $dbname")
     print_command "$cmd"
     eval $cmd || true

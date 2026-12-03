@@ -123,12 +123,15 @@ apps:
     # Postgresql config, map of key to ENV variable key in kubernetes deployment
     # host, user, password and dbname is required. 
     # port is optional with 5432 as default
+    # sslmode is optional, a literal PGSSLMODE value (disable, allow, prefer,
+    # require, verify-ca, verify-full). Defaults to disable.
     pg:
       host: DB_HOST
       port: DB_PORT
       user: DB_USER
       password: DB_PASSWORD
       dbname: DB_NAME
+      sslmode: require
   orders:
     deployment: orders-service
     namespace: orders
