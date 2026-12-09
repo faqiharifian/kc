@@ -9,6 +9,14 @@ config:
     util: arunvelsriram/utils
     # Used instead of the database image when -pf/--port-forward is given.
     pf: alpine/socat
+  # Optional shell commands run around kc commands (not help). Both default to
+  # doing nothing. A non-zero exit aborts kc with that exit code.
+  # hook:
+  #   # Runs first, before the context is switched. Also runs when no command is
+  #   # given, e.g. `kc -dev`.
+  #   before_all: echo "starting kc"
+  #   # Runs after the context switch, before the subcommand (only if one is given).
+  #   before_command: kubectl config current-context
 ctxs:
   # Home context: automatically restored after any command completes.
   # Remove to disable auto-restoration.

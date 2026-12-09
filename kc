@@ -240,6 +240,26 @@ function load_config() {
     yq "$config_file"
 }
 
+# Run the shell command at `config.hook.<name>` in the config, if one is set.
+# A non-zero exit aborts kc with the hook's exit code.
+function run_hook() {
+    local name="$1"
+    local cmd
+    cmd=$(load_config | yq ".config.hook.$name")
+    if [[ -z "$cmd" || "$cmd" == "null" ]]; then
+        return 0
+    fi
+    if [[ "$VERBOSE" == true ]]; then
+        echo "> $cmd"
+    fi
+    local code=0
+    bash -c "$cmd" || code=$?
+    if [[ $code -ne 0 ]]; then
+        echo "Hook 'config.hook.$name' failed with exit code $code." >&2
+        return $code
+    fi
+}
+
 # Job lifetime in seconds, from `config.ttl` if set, otherwise $DEFAULT_TTL.
 function resolve_ttl() {
     local ttl=$(load_config | yq ".config.ttl")
@@ -852,6 +872,7 @@ fi
 check_dependencies
 
 # Parse option if provided
+FIRST_ARG="$1"
 CONTEXT=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -880,7 +901,30 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# Hooks are skipped for help. before_all also runs when no command is given
+# (e.g. `kc -dev`, which only switches context); before_command needs a command.
+RUN_HOOKS=true
+case "$FIRST_ARG" in
+    -h|--help) RUN_HOOKS=false ;;
+esac
+case "${1:-}" in
+    -h|--help|help) RUN_HOOKS=false ;;
+esac
+
+if [[ "$RUN_HOOKS" == true ]]; then
+    run_hook before_all || exit $?
+fi
+
 switch_context "$CONTEXT"
+
+if [[ "$RUN_HOOKS" == true && -n "${1:-}" ]]; then
+    code=0
+    run_hook before_command || code=$?
+    if [[ $code -ne 0 ]]; then
+        restore_home_context
+        exit $code
+    fi
+fi
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
     show_help

@@ -106,6 +106,14 @@ config:
     # -pf/--port-forward runs socat instead of the database client, so it uses
     # this image rather than images.pg/mongo/redis.
     pf: alpine/socat
+  # Optional shell commands run around kc commands (not help). Both default to
+  # doing nothing. A non-zero exit aborts kc with that exit code.
+  hook:
+    # Runs first, before the context is switched. Also runs when no command is
+    # given, e.g. `kc -dev`.
+    before_all: echo "starting kc"
+    # Runs after the context switch, before the subcommand (only if one is given).
+    before_command: kubectl config current-context
 # Map of context aliases to full context names.
 ctxs:
   dev: gke_project_dev
